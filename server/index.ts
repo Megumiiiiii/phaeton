@@ -290,10 +290,13 @@ const MCP_TOOLS = [
   }
 ];
 
-app.post('/mcp', async (req, res) => {
+app.post(['/mcp', '/mcp/:token'], async (req, res) => {
   if (integrations.mcp.bearerToken) {
     const auth = req.headers.authorization || '';
-    if (auth !== `Bearer ${integrations.mcp.bearerToken}`) {
+    const pathToken = req.params.token || '';
+    const validHeader = auth === `Bearer ${integrations.mcp.bearerToken}`;
+    const validPath = pathToken === integrations.mcp.bearerToken;
+    if (!validHeader && !validPath) {
       res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized' } });
       return;
     }
