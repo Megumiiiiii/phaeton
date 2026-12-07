@@ -124,7 +124,7 @@ export default function App() {
   // Missions & Chat
   const [missions, setMissions] = useState<Mission[]>(DEMO_MISSIONS);
   const [activeMission, setActiveMission] = useState('m1');
-  const [target, setTarget] = useState<'auto' | 'hermes' | 'muse' | 'antigravity'>('auto');
+  const [target, setTarget] = useState<'auto' | 'hermes' | 'gemini' | 'muse' | 'antigravity'>('auto');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -341,9 +341,23 @@ export default function App() {
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
 
-    if (target === 'muse' || target === 'antigravity') {
-      const toName = target === 'muse' ? 'Muse.ai' : 'Antigravity';
+    if (target === 'gemini' || target === 'muse' || target === 'antigravity') {
+      const toName = target === 'gemini' ? 'Gemini App' : target === 'muse' ? 'Muse.ai' : 'Antigravity';
       const toType: AgentType = target === 'muse' ? 'muse' : 'agy';
+      try {
+        await fetch('/api/hub/handoff', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: `Phaeton (${status.agentName})`,
+            to: toName,
+            summary: text
+          })
+        });
+        await loadHub();
+      } catch {
+        // ignore
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -353,8 +367,8 @@ export default function App() {
           fromType: 'hermes',
           to: toName,
           toType,
-          summary: `Siap delegasikan ke ${toName} via MCP Bridge: "${text}"`,
-          approved: false
+          summary: `Context Handoff tersimpan untuk ${toName}: "${text}"`,
+          approved: true
         }
       ]);
       return;
@@ -658,7 +672,7 @@ export default function App() {
           <div className="surface-card border rounded-2xl p-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-1.5 mb-2 text-xs">
               <Sparkles className="w-3.5 h-3.5 text-muted" />
-              {(['auto', 'hermes', 'muse', 'antigravity'] as const).map((t) => (
+              {(['auto', 'hermes', 'gemini', 'muse', 'antigravity'] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTarget(t)}
