@@ -384,7 +384,7 @@ app.post('/mcp', async (req, res) => {
 const webDist = path.resolve(__dirname, '../web');
 if (fs.existsSync(webDist)) {
   app.use(express.static(webDist));
-  app.get('*', (_req, res) => {
+  app.use((_req, res) => {
     res.sendFile(path.join(webDist, 'index.html'));
   });
 }
