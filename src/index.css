@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.theme-paper {
+  --bg: #f4f1ea;
+  --sidebar: #ece7dc;
+  --panel: #faf8f3;
+  --card: #ffffff;
+  --border: rgba(68, 56, 40, 0.12);
+  --ink: #2b2620;
+  --muted: #787065;
+  --accent: #3d6b59;
+  --accent-soft: rgba(61, 107, 89, 0.12);
+  --accent-ink: #ffffff;
+  --muse: #7c5cbf;
+  --muse-soft: rgba(124, 92, 191, 0.12);
+  --agy: #2c6bed;
+  --agy-soft: rgba(44, 107, 237, 0.12);
+}
+
+.theme-dark {
+  --bg: #11141c;
+  --sidebar: #161a24;
+  --panel: #151923;
+  --card: #1c2230;
+  --border: rgba(255, 255, 255, 0.10);
+  --ink: #eef2f8;
+  --muted: #8f9bb3;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-ink: #082f49;
+  --muse: #c084fc;
+  --muse-soft: rgba(192, 132, 252, 0.15);
+  --agy: #60a5fa;
+  --agy-soft: rgba(96, 165, 250, 0.15);
+}
+
+.theme-sakura {
+  --bg: #fbf4f6;
+  --sidebar: #f5e8ec;
+  --panel: #fff9fb;
+  --card: #ffffff;
+  --border: rgba(145, 72, 95, 0.13);
+  --ink: #38232a;
+  --muted: #8a6a74;
+  --accent: #c4537a;
+  --accent-soft: rgba(196, 83, 122, 0.12);
+  --accent-ink: #ffffff;
+  --muse: #8b5cf6;
+  --muse-soft: rgba(139, 92, 246, 0.12);
+  --agy: #3b82f6;
+  --agy-soft: rgba(59, 130, 246, 0.12);
+}
+
+.app-shell {
+  background: var(--bg);
+  color: var(--ink);
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+.surface-sidebar { background: var(--sidebar); border-color: var(--border); }
+.surface-panel { background: var(--panel); border-color: var(--border); }
+.surface-card { background: var(--card); border-color: var(--border); }
+.text-muted { color: var(--muted); }
+.border-subtle { border-color: var(--border); }
+.pill-hermes { background: var(--accent-soft); color: var(--accent); }
+.pill-muse { background: var(--muse-soft); color: var(--muse); }
+.pill-agy { background: var(--agy-soft); color: var(--agy); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.active-item {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
