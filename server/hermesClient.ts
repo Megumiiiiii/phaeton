@@ -395,17 +395,15 @@ export class HermesGatewayClient {
 
   async sendPrompt(prompt: string, profileName?: string): Promise<string> {
     if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
-    if (profileName) {
-      await this.switchProfile(profileName).catch(() => undefined);
-    }
-
+    const targetProfile = profileName || this.selectedProfile || 'default';
     const ws = await this.openGatewayWs();
 
     return new Promise<string>((resolve, reject) => {
-
       let fullText = '';
       let settled = false;
-      const requestId = `phaeton-${Date.now()}`;
+      const createId = `create-${Date.now()}`;
+      const submitId = `submit-${Date.now()}`;
+      let sessionId = '';
 
       const finish = (err?: Error) => {
         if (settled) return;
@@ -424,12 +422,9 @@ export class HermesGatewayClient {
         ws.send(
           JSON.stringify({
             jsonrpc: '2.0',
-            id: requestId,
-            method: 'prompt.submit',
-            params: {
-              text: prompt,
-              prompt
-            }
+            id: createId,
+            method: 'session.create',
+            params: targetProfile ? { profile: targetProfile } : {}
           })
         );
       });
@@ -437,6 +432,39 @@ export class HermesGatewayClient {
       ws.on('message', (raw) => {
         try {
           const msg = JSON.parse(raw.toString());
+          if (msg.id === createId) {
+            if (msg.error) {
+              finish(new Error(msg.error.message || 'session.create error'));
+              return;
+            }
+            const res = msg.result || {};
+            sessionId = String(res.session_id || res.live_session_id || res.id || '');
+            if (!sessionId) {
+              finish(new Error('Hermes tidak mengembalikan session_id.'));
+              return;
+            }
+            ws.send(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: submitId,
+                method: 'prompt.submit',
+                params: {
+                  session_id: sessionId,
+                  text: prompt,
+                  ...(targetProfile ? { profile: targetProfile } : {})
+                }
+              })
+            );
+            return;
+          }
+
+          if (msg.id === submitId) {
+            if (msg.error) {
+              finish(new Error(msg.error.message || 'prompt.submit error'));
+            }
+            return;
+          }
+
           if (msg.method === 'event' && msg.params) {
             const ev = msg.params;
             const type = ev.type || ev.event;
@@ -444,22 +472,17 @@ export class HermesGatewayClient {
               const delta = ev.delta ?? ev.text ?? ev.content ?? '';
               if (typeof delta === 'string') fullText += delta;
             } else if (
+              type === 'message.complete' ||
               type === 'message.done' ||
               type === 'turn.complete' ||
               type === 'run.completed' ||
               type === 'prompt.complete'
             ) {
               if (!fullText && typeof ev.text === 'string') fullText = ev.text;
+              if (!fullText && typeof ev.content === 'string') fullText = ev.content;
               finish();
             } else if (type === 'error' || type === 'run.failed') {
               finish(new Error(ev.message || ev.error || 'Hermes error'));
-            }
-          } else if (msg.id === requestId) {
-            if (msg.error) {
-              finish(new Error(msg.error.message || 'JSON-RPC error'));
-            } else if (msg.result && typeof msg.result.text === 'string') {
-              fullText += msg.result.text;
-              finish();
             }
           }
         } catch {
