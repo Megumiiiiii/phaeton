@@ -29,6 +29,8 @@ type AgentType = 'hermes' | 'muse' | 'agy';
 interface ChatMessage {
   id: string;
   role: 'user' | 'agent' | 'handoff';
+  profile?: string;
+  missionId?: string;
   text?: string;
   agent?: string;
   avatarUrl?: string;
@@ -124,18 +126,11 @@ export default function App() {
   // Missions & Chat
   const [missions, setMissions] = useState<Mission[]>(DEMO_MISSIONS);
   const [activeMission, setActiveMission] = useState('m1');
+  const [viewMode, setViewMode] = useState<'profile' | 'all'>('profile');
   const [target, setTarget] = useState<'auto' | 'hermes' | 'gemini' | 'muse' | 'antigravity'>('auto');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'agent',
-      agent: 'Phaeton',
-      type: 'hermes',
-      text: 'Selamat datang di Phaeton! Sambungkan Hermes VPS Gateway kamu (tombol Connect di kiri atas) untuk auto-detect semua profile, nama agent, dan PFP-nya.'
-    }
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -193,9 +188,11 @@ export default function App() {
               additions.push({
                 id: pId,
                 role: 'handoff',
+                profile: act.profile,
+                missionId: 'm1',
                 from: act.source || 'MCP Client',
                 fromType: 'agy',
-                to: `Hermes (${act.profile})`,
+                to: act.profile,
                 toType: 'hermes',
                 summary: act.prompt,
                 approved: true
@@ -205,7 +202,9 @@ export default function App() {
               additions.push({
                 id: rId,
                 role: 'agent',
-                agent: `Hermes · ${act.profile}`,
+                profile: act.profile,
+                missionId: 'm1',
+                agent: act.profile,
                 type: 'hermes',
                 text: act.reply
               });
@@ -375,7 +374,13 @@ export default function App() {
     const text = input.trim();
     if (!text || sending) return;
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text };
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      profile: status.activeProfile,
+      missionId: activeMission,
+      text
+    };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
 
@@ -401,6 +406,8 @@ export default function App() {
         {
           id: `h-${Date.now()}`,
           role: 'handoff',
+          profile: status.activeProfile,
+          missionId: activeMission,
           from: status.agentName || 'Hermes',
           fromType: 'hermes',
           to: toName,
@@ -418,6 +425,8 @@ export default function App() {
         {
           id: `e-${Date.now()}`,
           role: 'agent',
+          profile: status.activeProfile,
+          missionId: activeMission,
           agent: 'Phaeton',
           type: 'hermes',
           text: 'Hermes Gateway belum tersambung. Klik tombol Connect di sidebar kiri dulu ya.'
@@ -439,7 +448,9 @@ export default function App() {
         {
           id: `a-${Date.now()}`,
           role: 'agent',
-          agent: `${status.agentName} · ${status.activeProfile}`,
+          profile: status.activeProfile,
+          missionId: activeMission,
+          agent: status.agentName,
           avatarUrl: status.avatarUrl,
           type: 'hermes',
           text: data.reply || data.error || 'Tidak ada balasan.'
@@ -451,6 +462,8 @@ export default function App() {
         {
           id: `err-${Date.now()}`,
           role: 'agent',
+          profile: status.activeProfile,
+          missionId: activeMission,
           agent: 'Phaeton',
           type: 'hermes',
           text: `Gagal mengirim ke Hermes: ${err instanceof Error ? err.message : String(err)}`
@@ -643,65 +656,107 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="pill-muse px-2.5 py-1 rounded-full font-medium">Muse.ai</span>
-            <span className="text-muted">↔</span>
-            <span className="pill-hermes px-2.5 py-1 rounded-full font-medium">{status.agentName}</span>
-            <span className="text-muted">↔</span>
-            <span className="pill-agy px-2.5 py-1 rounded-full font-medium">Antigravity</span>
+            <div className="surface-card border rounded-full p-0.5 flex items-center gap-0.5">
+              <button
+                onClick={() => setViewMode('profile')}
+                className={`px-2.5 py-0.5 rounded-full transition ${
+                  viewMode === 'profile' ? 'pill-hermes font-medium' : 'text-muted hover:opacity-80'
+                }`}
+              >
+                {status.agentName}
+              </button>
+              <button
+                onClick={() => setViewMode('all')}
+                className={`px-2.5 py-0.5 rounded-full transition ${
+                  viewMode === 'all' ? 'pill-agy font-medium' : 'text-muted hover:opacity-80'
+                }`}
+              >
+                All
+              </button>
+            </div>
           </div>
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4 max-w-3xl w-full mx-auto">
-          {messages.map((m, idx) => {
-            if (m.role === 'user') {
+          {(() => {
+            const visible = messages.filter((m) => {
+              if (m.missionId && m.missionId !== activeMission) return false;
+              if (viewMode === 'all') return true;
+              return !m.profile || m.profile === status.activeProfile;
+            });
+            if (visible.length === 0) {
               return (
-                <div key={m.id} className="flex justify-end">
-                  <div className="surface-card border rounded-2xl rounded-tr-sm px-4 py-3 max-w-xl shadow-sm leading-relaxed whitespace-pre-wrap">
-                    {m.text}
-                  </div>
-                </div>
-              );
-            }
-            if (m.role === 'handoff') {
-              return (
-                <div key={m.id} className="surface-panel border rounded-2xl p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span className={`${pillClass(m.fromType)} px-2 py-0.5 rounded-full font-medium`}>{m.from}</span>
-                      <span className="text-muted">→</span>
-                      <span className={`${pillClass(m.toType)} px-2 py-0.5 rounded-full font-medium`}>{m.to}</span>
+                <div className="h-full min-h-[240px] grid place-items-center text-center text-xs text-muted">
+                  <div className="space-y-2 max-w-xs">
+                    <div className="flex justify-center">
+                      <Avatar name={status.agentName} src={status.avatarUrl} size="md" />
                     </div>
-                    {m.approved ? (
-                      <span className="text-emerald-600 font-medium flex items-center gap-1">
-                        <Check className="w-3.5 h-3.5" /> Dijalankan
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => handleApproveHandoff(idx)}
-                        className="btn-primary px-2.5 py-1 rounded-lg font-medium hover:opacity-90 transition"
-                      >
-                        Approve Handoff
-                      </button>
-                    )}
+                    <div className="font-medium text-sm" style={{ color: 'var(--ink)' }}>
+                      {status.agentName} ({status.activeProfile})
+                    </div>
+                    <div>
+                      Belum ada pesan di sesi ini. Mulai chat di bawah, atau klik <span className="font-medium">All</span> di atas untuk melihat aktivitas semua agent.
+                    </div>
                   </div>
-                  <div className="text-xs text-muted leading-relaxed">{m.summary}</div>
                 </div>
               );
             }
-            return (
-              <div key={m.id} className="flex items-start gap-2.5">
-                <Avatar name={m.agent || 'H'} src={m.avatarUrl} />
-                <div className="space-y-1 max-w-xl">
-                  <div className={`text-xs font-medium ${pillClass(m.type)} inline-block px-2 py-0.5 rounded-full`}>
-                    {m.agent}
+            return visible.map((m, idx) => {
+              const profObj = m.profile ? status.profiles.find((p) => p.name === m.profile) : undefined;
+              const resolvedName = profObj?.agentName || m.agent || 'Hermes';
+              const resolvedAvatar = profObj?.avatarUrl || m.avatarUrl;
+              const resolvedTo = m.toType === 'hermes' && profObj ? `${profObj.agentName} (${profObj.name})` : m.to;
+
+              if (m.role === 'user') {
+                return (
+                  <div key={m.id} className="flex justify-end">
+                    <div className="surface-card border rounded-2xl rounded-tr-sm px-4 py-3 max-w-xl shadow-sm leading-relaxed whitespace-pre-wrap">
+                      {m.text}
+                    </div>
                   </div>
-                  <div className="surface-card border rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed whitespace-pre-wrap">
-                    {m.text}
+                );
+              }
+              if (m.role === 'handoff') {
+                return (
+                  <div key={m.id} className="surface-panel border rounded-2xl p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`${pillClass(m.fromType)} px-2 py-0.5 rounded-full font-medium`}>{m.from}</span>
+                        <span className="text-muted">→</span>
+                        <span className={`${pillClass(m.toType)} px-2 py-0.5 rounded-full font-medium`}>{resolvedTo}</span>
+                      </div>
+                      {m.approved ? (
+                        <span className="text-emerald-600 font-medium flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" /> Dijalankan
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleApproveHandoff(idx)}
+                          className="btn-primary px-2.5 py-1 rounded-lg font-medium hover:opacity-90 transition"
+                        >
+                          Approve Handoff
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted leading-relaxed">{m.summary}</div>
+                  </div>
+                );
+              }
+              return (
+                <div key={m.id} className="flex items-start gap-2.5">
+                  <Avatar name={resolvedName} src={resolvedAvatar} />
+                  <div className="space-y-1 max-w-xl">
+                    <div className={`text-xs font-medium ${pillClass(m.type)} inline-block px-2 py-0.5 rounded-full`}>
+                      {resolvedName}
+                    </div>
+                    <div className="surface-card border rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed whitespace-pre-wrap">
+                      {m.text}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            });
+          })()}
           <div ref={chatEndRef} />
         </div>
 
