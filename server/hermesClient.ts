@@ -498,10 +498,11 @@ export class HermesGatewayClient {
           }
 
           if (msg.method === 'event' && msg.params) {
-            const ev = msg.params;
-            const type = ev.type || ev.event;
+            const ev = msg.params as Record<string, unknown>;
+            const payload = (ev.payload && typeof ev.payload === 'object' ? ev.payload : ev) as Record<string, unknown>;
+            const type = String(ev.type || ev.event || '');
             if (type === 'message.delta' || type === 'assistant.delta') {
-              const delta = ev.delta ?? ev.text ?? ev.content ?? '';
+              const delta = payload.delta ?? payload.text ?? payload.content ?? ev.delta ?? ev.text ?? '';
               if (typeof delta === 'string') fullText += delta;
             } else if (
               type === 'message.complete' ||
@@ -510,11 +511,12 @@ export class HermesGatewayClient {
               type === 'run.completed' ||
               type === 'prompt.complete'
             ) {
-              if (!fullText && typeof ev.text === 'string') fullText = ev.text;
-              if (!fullText && typeof ev.content === 'string') fullText = ev.content;
+              const finalText = payload.text ?? payload.content ?? ev.text ?? ev.content;
+              if (!fullText && typeof finalText === 'string') fullText = finalText;
               finish();
             } else if (type === 'error' || type === 'run.failed') {
-              finish(new Error(ev.message || ev.error || 'Hermes error'));
+              const errMsg = payload.message ?? payload.error ?? ev.message ?? ev.error ?? 'Hermes error';
+              finish(new Error(String(errMsg)));
             }
           }
         } catch {
