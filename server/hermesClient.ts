@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import crypto from 'node:crypto';
 
 export interface HermesConnectionConfig {
   baseUrl: string;
@@ -428,7 +429,9 @@ export class HermesGatewayClient {
             id: createId,
             method: 'session.create',
             params: {
-              source: 'tui',
+              source: 'gui',
+              request_id: crypto.randomUUID(),
+              client: { name: 'phaeton', version: '0.1.0' },
               ...(targetProfile ? { profile: targetProfile } : {})
             }
           })
@@ -440,7 +443,7 @@ export class HermesGatewayClient {
           const msg = JSON.parse(raw.toString());
           if (msg.id === createId) {
             if (msg.error) {
-              finish(new Error(msg.error.message || 'session.create error'));
+              finish(new Error(`session.create: ${JSON.stringify(msg.error)}`));
               return;
             }
             const res = msg.result || {};
@@ -466,7 +469,7 @@ export class HermesGatewayClient {
 
           if (msg.id === submitId) {
             if (msg.error) {
-              finish(new Error(msg.error.message || 'prompt.submit error'));
+              finish(new Error(`prompt.submit: ${JSON.stringify(msg.error)}`));
             }
             return;
           }
