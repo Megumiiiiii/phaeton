@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HermesGatewayClient, type HermesConnectionConfig } from './hermesClient.js';
+import { askMuse, DEFAULT_INTEGRATIONS, type IntegrationsConfig } from './museClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.resolve(process.cwd(), '.phaeton-config.json');
+const INTEGRATIONS_PATH = path.resolve(process.cwd(), '.phaeton-integrations.json');
 
 const app = express();
 app.use(cors());
@@ -26,6 +28,25 @@ if (fs.existsSync(CONFIG_PATH)) {
 
 function saveConfig(cfg: HermesConnectionConfig) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+}
+
+let integrations: IntegrationsConfig = structuredClone(DEFAULT_INTEGRATIONS);
+if (fs.existsSync(INTEGRATIONS_PATH)) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(INTEGRATIONS_PATH, 'utf8')) as Partial<IntegrationsConfig>;
+    integrations = {
+      muse: { ...DEFAULT_INTEGRATIONS.muse, ...(saved.muse || {}) },
+      antigravity: { ...DEFAULT_INTEGRATIONS.antigravity, ...(saved.antigravity || {}) },
+      mcp: { ...DEFAULT_INTEGRATIONS.mcp, ...(saved.mcp || {}) }
+    };
+  } catch {
+    // ignore corrupt integrations config
+  }
+}
+
+function saveIntegrations(next: IntegrationsConfig) {
+  integrations = next;
+  fs.writeFileSync(INTEGRATIONS_PATH, JSON.stringify(next, null, 2), 'utf8');
 }
 
 // --- Hermes Gateway API ---
@@ -93,6 +114,66 @@ app.post('/api/hermes/prompt', async (req, res) => {
   }
 });
 
+// --- Integrations API (Muse.ai & Antigravity & MCP) ---
+app.get('/api/integrations', (_req, res) => {
+  res.json({
+    muse: {
+      mode: integrations.muse.mode,
+      apiUrl: integrations.muse.apiUrl,
+      model: integrations.muse.model,
+      hasApiKey: Boolean(integrations.muse.apiKey)
+    },
+    antigravity: {
+      cliCommand: integrations.antigravity.cliCommand || ''
+    },
+    mcp: {
+      hasBearerToken: Boolean(integrations.mcp.bearerToken),
+      httpEndpoint: 'http://127.0.0.1:4178/mcp',
+      stdioCommand: 'npm run mcp'
+    }
+  });
+});
+
+app.post('/api/integrations', (req, res) => {
+  const body = req.body || {};
+  const next: IntegrationsConfig = {
+    muse: {
+      mode: body.muse?.mode === 'webhook' ? 'webhook' : 'meta-api',
+      apiUrl: typeof body.muse?.apiUrl === 'string' ? body.muse.apiUrl : integrations.muse.apiUrl,
+      model: typeof body.muse?.model === 'string' ? body.muse.model : integrations.muse.model,
+      apiKey: typeof body.muse?.apiKey === 'string' && body.muse.apiKey.length > 0
+        ? body.muse.apiKey
+        : integrations.muse.apiKey
+    },
+    antigravity: {
+      cliCommand: typeof body.antigravity?.cliCommand === 'string'
+        ? body.antigravity.cliCommand
+        : integrations.antigravity.cliCommand
+    },
+    mcp: {
+      bearerToken: typeof body.mcp?.bearerToken === 'string' && body.mcp.bearerToken.length > 0
+        ? body.mcp.bearerToken
+        : integrations.mcp.bearerToken
+    }
+  };
+  saveIntegrations(next);
+  res.json({ ok: true });
+});
+
+app.post('/api/muse/ask', async (req, res) => {
+  const { prompt, context } = req.body || {};
+  if (!prompt || typeof prompt !== 'string') {
+    res.status(400).json({ error: 'Prompt wajib diisi.' });
+    return;
+  }
+  try {
+    const reply = await askMuse(integrations.muse, prompt, typeof context === 'string' ? context : undefined);
+    res.json({ reply });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 // --- MCP Streamable HTTP Endpoint (for Muse.ai Connector & Antigravity) ---
 const MCP_TOOLS = [
   {
@@ -120,10 +201,29 @@ const MCP_TOOLS = [
       },
       required: ['prompt']
     }
+  },
+  {
+    name: 'muse_ask',
+    description: 'Delegate a task or question to Muse.ai via the configured Phaeton Muse integration.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'Task or question for Muse.ai' },
+        context: { type: 'string', description: 'Optional context from another agent' }
+      },
+      required: ['prompt']
+    }
   }
 ];
 
 app.post('/mcp', async (req, res) => {
+  if (integrations.mcp.bearerToken) {
+    const auth = req.headers.authorization || '';
+    if (auth !== `Bearer ${integrations.mcp.bearerToken}`) {
+      res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized' } });
+      return;
+    }
+  }
   const { id, method, params } = req.body || {};
   try {
     if (method === 'initialize') {
@@ -170,6 +270,20 @@ app.post('/mcp', async (req, res) => {
 
       if (toolName === 'hermes_ask') {
         const reply = await hermes.sendPrompt(String(args.prompt || ''), args.profile ? String(args.profile) : undefined);
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: reply }] }
+        });
+        return;
+      }
+
+      if (toolName === 'muse_ask') {
+        const reply = await askMuse(
+          integrations.muse,
+          String(args.prompt || ''),
+          args.context ? String(args.context) : undefined
+        );
         res.json({
           jsonrpc: '2.0',
           id,

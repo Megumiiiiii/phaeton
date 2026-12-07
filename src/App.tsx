@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Plug, RefreshCw, Sparkles, Check, Plus } from 'lucide-react';
+import { ArrowUp, Plug, RefreshCw, Sparkles, Check, Plus, Settings2, Copy } from 'lucide-react';
 
 interface HermesProfile {
   name: string;
@@ -91,6 +91,18 @@ export default function App() {
   });
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [showConnect, setShowConnect] = useState(false);
+  const [showIntegrations, setShowIntegrations] = useState(false);
+
+  // Integrations form
+  const [museMode, setMuseMode] = useState<'meta-api' | 'webhook'>('meta-api');
+  const [museUrl, setMuseUrl] = useState('https://api.meta.ai/v1/chat/completions');
+  const [museModel, setMuseModel] = useState('muse-spark');
+  const [museApiKey, setMuseApiKey] = useState('');
+  const [museHasKey, setMuseHasKey] = useState(false);
+  const [mcpToken, setMcpToken] = useState('');
+  const [mcpHasToken, setMcpHasToken] = useState(false);
+  const [copiedMcp, setCopiedMcp] = useState(false);
+  const [savingIntegrations, setSavingIntegrations] = useState(false);
 
   // Connect form
   const [gatewayUrl, setGatewayUrl] = useState('');
@@ -137,9 +149,87 @@ export default function App() {
     }
   }
 
+  async function loadIntegrations() {
+    try {
+      const res = await fetch('/api/integrations');
+      const data = await res.json();
+      if (data.muse) {
+        setMuseMode(data.muse.mode || 'meta-api');
+        setMuseUrl(data.muse.apiUrl || 'https://api.meta.ai/v1/chat/completions');
+        setMuseModel(data.muse.model || 'muse-spark');
+        setMuseHasKey(Boolean(data.muse.hasApiKey));
+      }
+      if (data.mcp) {
+        setMcpHasToken(Boolean(data.mcp.hasBearerToken));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     refreshStatus();
+    loadIntegrations();
   }, []);
+
+  async function handleSaveIntegrations(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingIntegrations(true);
+    try {
+      await fetch('/api/integrations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          muse: { mode: museMode, apiUrl: museUrl, model: museModel, apiKey: museApiKey },
+          mcp: { bearerToken: mcpToken }
+        })
+      });
+      setMuseApiKey('');
+      setMcpToken('');
+      await loadIntegrations();
+      setShowIntegrations(false);
+    } finally {
+      setSavingIntegrations(false);
+    }
+  }
+
+  async function handleApproveHandoff(idx: number) {
+    const item = messages[idx];
+    if (!item || item.approved) return;
+    setMessages((prev) => prev.map((m, i) => (i === idx ? { ...m, approved: true } : m)));
+
+    if (item.toType === 'muse') {
+      try {
+        const res = await fetch('/api/muse/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: item.summary || '' })
+        });
+        const data = await res.json();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `muse-${Date.now()}`,
+            role: 'agent',
+            agent: 'Muse.ai',
+            type: 'muse',
+            text: data.reply || data.error || 'Tidak ada balasan dari Muse.ai.'
+          }
+        ]);
+      } catch (err) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `muse-err-${Date.now()}`,
+            role: 'agent',
+            agent: 'Muse.ai',
+            type: 'muse',
+            text: `Gagal memanggil Muse.ai: ${err instanceof Error ? err.message : String(err)}`
+          }
+        ]);
+      }
+    }
+  }
 
   async function handleConnect(e: React.FormEvent) {
     e.preventDefault();
@@ -423,11 +513,7 @@ export default function App() {
                       </span>
                     ) : (
                       <button
-                        onClick={() =>
-                          setMessages((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, approved: true } : item))
-                          )
-                        }
+                        onClick={() => handleApproveHandoff(idx)}
                         className="btn-primary px-2.5 py-1 rounded-lg font-medium hover:opacity-90 transition"
                       >
                         Approve Handoff
@@ -546,23 +632,162 @@ export default function App() {
               </div>
               <span className={`w-2 h-2 rounded-full ${status.connected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             </div>
-            <div className="surface-card border rounded-xl p-3 flex items-center justify-between">
+            <button
+              onClick={() => setShowIntegrations(true)}
+              className="w-full text-left surface-card border rounded-xl p-3 flex items-center justify-between hover:opacity-85 transition"
+            >
               <div>
                 <div className="font-medium">Muse.ai</div>
-                <div className="text-muted">MCP Connector Ready</div>
+                <div className="text-muted">{museHasKey || museMode === 'webhook' ? 'Configured' : 'Click to configure'}</div>
               </div>
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            </div>
-            <div className="surface-card border rounded-xl p-3 flex items-center justify-between">
+              <span className={`w-2 h-2 rounded-full ${museHasKey || museMode === 'webhook' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            </button>
+            <button
+              onClick={() => setShowIntegrations(true)}
+              className="w-full text-left surface-card border rounded-xl p-3 flex items-center justify-between hover:opacity-85 transition"
+            >
               <div>
                 <div className="font-medium">Antigravity</div>
-                <div className="text-muted">Local MCP Ready</div>
+                <div className="text-muted">MCP Bridge Ready</div>
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            </div>
+            </button>
+            <button
+              onClick={() => setShowIntegrations(true)}
+              className="w-full surface-card border rounded-xl py-2 text-xs font-medium flex items-center justify-center gap-1.5 hover:opacity-85 transition"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              Integrations & MCP
+            </button>
           </div>
         </div>
       </aside>
+
+      {/* INTEGRATIONS MODAL */}
+      {showIntegrations && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs grid place-items-center p-4">
+          <form onSubmit={handleSaveIntegrations} className="surface-card border rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-base">Integrations (Muse.ai & Antigravity)</h2>
+              <button type="button" onClick={() => setShowIntegrations(false)} className="text-muted text-xs hover:opacity-80">
+                Tutup
+              </button>
+            </div>
+
+            {/* Muse.ai Section */}
+            <div className="space-y-2.5 pt-1">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">Muse.ai Outbound</div>
+              <div className="flex gap-1.5 text-xs">
+                {(['meta-api', 'webhook'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMuseMode(m)}
+                    className={`flex-1 py-1.5 rounded-lg border transition ${
+                      museMode === m ? 'pill-muse border-transparent font-medium' : 'surface-panel text-muted'
+                    }`}
+                  >
+                    {m === 'meta-api' ? 'Meta Model API' : 'Custom Webhook / Bridge'}
+                  </button>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted">Endpoint URL</label>
+                <input
+                  type="text"
+                  value={museUrl}
+                  onChange={(e) => setMuseUrl(e.target.value)}
+                  className="w-full surface-panel border rounded-xl px-3 py-2 text-xs font-mono outline-none"
+                />
+              </div>
+              {museMode === 'meta-api' && (
+                <div className="space-y-1">
+                  <label className="text-xs text-muted">Model</label>
+                  <input
+                    type="text"
+                    value={museModel}
+                    onChange={(e) => setMuseModel(e.target.value)}
+                    placeholder="muse-spark"
+                    className="w-full surface-panel border rounded-xl px-3 py-2 text-xs font-mono outline-none"
+                  />
+                </div>
+              )}
+              <div className="space-y-1">
+                <label className="text-xs text-muted">
+                  API Key / Bearer Token {museHasKey && <span className="text-emerald-600">(tersimpan)</span>}
+                </label>
+                <input
+                  type="password"
+                  value={museApiKey}
+                  onChange={(e) => setMuseApiKey(e.target.value)}
+                  placeholder={museHasKey ? 'Biarkan kosong untuk pakai yang tersimpan' : 'Masukkan API key...'}
+                  className="w-full surface-panel border rounded-xl px-3 py-2 text-xs outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Antigravity & Muse Inbound MCP */}
+            <div className="space-y-2.5 pt-3 border-t border-subtle">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">MCP Bridge (Inbound untuk Antigravity & Muse.ai)</div>
+              <div className="surface-panel border rounded-xl p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">HTTP Endpoint (Muse.ai Connector)</span>
+                  <span className="font-mono">http://127.0.0.1:4178/mcp</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted">Stdio Command (Antigravity)</span>
+                  <span className="font-mono">npm run mcp</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const snippet = JSON.stringify(
+                      {
+                        mcpServers: {
+                          phaeton: {
+                            command: 'npm',
+                            args: ['run', 'mcp'],
+                            cwd: 'C:\\Users\\megum\\.gemini\\antigravity\\scratch\\phaeton'
+                          }
+                        }
+                      },
+                      null,
+                      2
+                    );
+                    navigator.clipboard?.writeText(snippet);
+                    setCopiedMcp(true);
+                    setTimeout(() => setCopiedMcp(false), 2000);
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 pill-agy px-2.5 py-1 rounded-lg font-medium hover:opacity-85 transition"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedMcp ? 'Tersalin!' : 'Copy Antigravity MCP JSON'}
+                </button>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted">
+                  MCP Bearer Token (opsional, untuk akses publik) {mcpHasToken && <span className="text-emerald-600">(aktif)</span>}
+                </label>
+                <input
+                  type="password"
+                  value={mcpToken}
+                  onChange={(e) => setMcpToken(e.target.value)}
+                  placeholder="Kosongkan jika hanya lokal"
+                  className="w-full surface-panel border rounded-xl px-3 py-2 text-xs outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingIntegrations}
+              className="w-full btn-primary rounded-xl py-2.5 font-medium hover:opacity-90 transition disabled:opacity-50"
+            >
+              {savingIntegrations ? 'Menyimpan...' : 'Simpan Integrations'}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* CONNECT MODAL */}
       {showConnect && (
