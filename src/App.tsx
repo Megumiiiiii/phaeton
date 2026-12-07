@@ -733,10 +733,10 @@ export default function App() {
               className="w-full text-left surface-card border rounded-xl p-3 flex items-center justify-between hover:opacity-85 transition"
             >
               <div>
-                <div className="font-medium">Muse.ai</div>
-                <div className="text-muted">{museHasKey || museMode === 'webhook' ? 'Configured' : 'Click to configure'}</div>
+                <div className="font-medium">Gemini App & Muse.ai</div>
+                <div className="text-muted">Custom MCP Ready</div>
               </div>
-              <span className={`w-2 h-2 rounded-full ${museHasKey || museMode === 'webhook' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </button>
             <button
               onClick={() => setShowIntegrations(true)}
@@ -764,73 +764,19 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs grid place-items-center p-4">
           <form onSubmit={handleSaveIntegrations} className="surface-card border rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-base">Integrations (Muse.ai & Antigravity)</h2>
+              <h2 className="font-semibold text-base">MCP Bridge (Gemini App · Muse.ai · Antigravity)</h2>
               <button type="button" onClick={() => setShowIntegrations(false)} className="text-muted text-xs hover:opacity-80">
                 Tutup
               </button>
             </div>
 
-            {/* Muse.ai Section */}
-            <div className="space-y-2.5 pt-1">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted">Muse.ai Outbound</div>
-              <div className="flex gap-1.5 text-xs">
-                {(['meta-api', 'webhook'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMuseMode(m)}
-                    className={`flex-1 py-1.5 rounded-lg border transition ${
-                      museMode === m ? 'pill-muse border-transparent font-medium' : 'surface-panel text-muted'
-                    }`}
-                  >
-                    {m === 'meta-api' ? 'Meta Model API' : 'Custom Webhook / Bridge'}
-                  </button>
-                ))}
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs text-muted">Endpoint URL</label>
-                <input
-                  type="text"
-                  value={museUrl}
-                  onChange={(e) => setMuseUrl(e.target.value)}
-                  className="w-full surface-panel border rounded-xl px-3 py-2 text-xs font-mono outline-none"
-                />
-              </div>
-              {museMode === 'meta-api' && (
-                <div className="space-y-1">
-                  <label className="text-xs text-muted">Model</label>
-                  <input
-                    type="text"
-                    value={museModel}
-                    onChange={(e) => setMuseModel(e.target.value)}
-                    placeholder="muse-spark"
-                    className="w-full surface-panel border rounded-xl px-3 py-2 text-xs font-mono outline-none"
-                  />
+            <div className="space-y-2.5">
+              <div className="surface-panel border rounded-xl p-3 text-xs space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">MCP URL (Gemini App / Muse.ai)</span>
+                  <span className="font-mono truncate">{window.location.origin}/mcp{mcpHasToken ? '/<token>' : ''}</span>
                 </div>
-              )}
-              <div className="space-y-1">
-                <label className="text-xs text-muted">
-                  API Key / Bearer Token {museHasKey && <span className="text-emerald-600">(tersimpan)</span>}
-                </label>
-                <input
-                  type="password"
-                  value={museApiKey}
-                  onChange={(e) => setMuseApiKey(e.target.value)}
-                  placeholder={museHasKey ? 'Biarkan kosong untuk pakai yang tersimpan' : 'Masukkan API key...'}
-                  className="w-full surface-panel border rounded-xl px-3 py-2 text-xs outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Antigravity & Muse Inbound MCP */}
-            <div className="space-y-2.5 pt-3 border-t border-subtle">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted">MCP Bridge (Inbound untuk Antigravity & Muse.ai)</div>
-              <div className="surface-panel border rounded-xl p-3 text-xs space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted">HTTP Endpoint (Muse.ai Connector)</span>
-                  <span className="font-mono">http://127.0.0.1:4178/mcp</span>
-                </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-muted">Stdio Command (Antigravity)</span>
                   <span className="font-mono">npm run mcp</span>
                 </div>
@@ -862,15 +808,18 @@ export default function App() {
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted">
-                  MCP Bearer Token (opsional, untuk akses publik) {mcpHasToken && <span className="text-emerald-600">(aktif)</span>}
+                  MCP Secret Token {mcpHasToken && <span className="text-emerald-600">(aktif)</span>}
                 </label>
                 <input
                   type="password"
                   value={mcpToken}
                   onChange={(e) => setMcpToken(e.target.value)}
-                  placeholder="Kosongkan jika hanya lokal"
+                  placeholder={mcpHasToken ? 'Biarkan kosong untuk pakai token tersimpan' : 'Masukkan token rahasia...'}
                   className="w-full surface-panel border rounded-xl px-3 py-2 text-xs outline-none"
                 />
+                <div className="text-[11px] text-muted">
+                  Bisa dipakai di URL (<span className="font-mono">/mcp/&lt;token&gt;</span>) atau header <span className="font-mono">Authorization: Bearer</span>.
+                </div>
               </div>
             </div>
 
@@ -879,7 +828,7 @@ export default function App() {
               disabled={savingIntegrations}
               className="w-full btn-primary rounded-xl py-2.5 font-medium hover:opacity-90 transition disabled:opacity-50"
             >
-              {savingIntegrations ? 'Menyimpan...' : 'Simpan Integrations'}
+              {savingIntegrations ? 'Menyimpan...' : 'Simpan'}
             </button>
           </form>
         </div>
