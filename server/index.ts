@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +11,82 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.resolve(process.cwd(), '.phaeton-config.json');
 const INTEGRATIONS_PATH = path.resolve(process.cwd(), '.phaeton-integrations.json');
 
+const AUTH_USER = process.env.PHAETON_AUTH_USER || '';
+const AUTH_PASS = process.env.PHAETON_AUTH_PASS || '';
+const AUTH_ENABLED = Boolean(AUTH_USER && AUTH_PASS);
+const SESSION_SECRET = process.env.PHAETON_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const SESSION_COOKIE = 'phaeton_session';
+
+function signSession(user: string): string {
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(user).digest('hex');
+  return `${Buffer.from(user).toString('base64url')}.${sig}`;
+}
+
+function verifySession(cookieHeader: string | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k !== SESSION_COOKIE) continue;
+    const val = rest.join('=');
+    const [b64, sig] = val.split('.');
+    if (!b64 || !sig) return null;
+    const user = Buffer.from(b64, 'base64url').toString('utf8');
+    const expected = crypto.createHmac('sha256', SESSION_SECRET).update(user).digest('hex');
+    if (sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+      return user;
+    }
+  }
+  return null;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+
+app.get('/api/auth/me', (req, res) => {
+  if (!AUTH_ENABLED) {
+    res.json({ authRequired: false, authenticated: true });
+    return;
+  }
+  const user = verifySession(req.headers.cookie);
+  res.json({ authRequired: true, authenticated: Boolean(user), username: user || undefined });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (!AUTH_ENABLED) {
+    res.json({ ok: true });
+    return;
+  }
+  const { username, password } = req.body || {};
+  if (username === AUTH_USER && password === AUTH_PASS) {
+    const token = signSession(AUTH_USER);
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`
+    );
+    res.json({ ok: true, username: AUTH_USER });
+    return;
+  }
+  res.status(401).json({ error: 'Username atau password salah.' });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+// Protect all /api/* routes (except /api/auth/*) when PHAETON_AUTH_USER & PHAETON_AUTH_PASS are set
+app.use('/api', (req, res, next) => {
+  if (!AUTH_ENABLED || req.path.startsWith('/auth/')) {
+    next();
+    return;
+  }
+  if (!verifySession(req.headers.cookie)) {
+    res.status(401).json({ error: 'Login diperlukan.' });
+    return;
+  }
+  next();
+});
 
 const hermes = new HermesGatewayClient();
 

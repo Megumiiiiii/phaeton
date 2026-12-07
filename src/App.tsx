@@ -82,6 +82,12 @@ function pillClass(type?: AgentType) {
 
 export default function App() {
   const [theme, setTheme] = useState<'theme-paper' | 'theme-dark' | 'theme-sakura'>('theme-paper');
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authenticated, setAuthenticated] = useState(true);
+  const [loginUser, setLoginUser] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
   const [status, setStatus] = useState<HermesStatus>({
     connected: false,
     baseUrl: '',
@@ -168,9 +174,49 @@ export default function App() {
   }
 
   useEffect(() => {
-    refreshStatus();
-    loadIntegrations();
+    fetch('/api/auth/me')
+      .then((r) => r.json())
+      .then((data) => {
+        const ok = !data.authRequired || Boolean(data.authenticated);
+        setAuthenticated(ok);
+        setAuthChecked(true);
+        if (ok) {
+          refreshStatus();
+          loadIntegrations();
+        }
+      })
+      .catch(() => {
+        setAuthChecked(true);
+        refreshStatus();
+        loadIntegrations();
+      });
   }, []);
+
+  async function handleAppLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoggingIn(true);
+    setLoginError('');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: loginUser, password: loginPass })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setAuthenticated(true);
+        setLoginPass('');
+        refreshStatus();
+        loadIntegrations();
+      } else {
+        setLoginError(data.error || 'Login gagal.');
+      }
+    } catch {
+      setLoginError('Gagal menghubungi server.');
+    } finally {
+      setLoggingIn(false);
+    }
+  }
 
   async function handleSaveIntegrations(e: React.FormEvent) {
     e.preventDefault();
@@ -348,6 +394,56 @@ export default function App() {
   }
 
   const activeProfileObj = status.profiles.find((p) => p.name === status.activeProfile);
+
+  if (!authChecked) {
+    return (
+      <div className={`${theme} app-shell h-screen grid place-items-center text-sm text-muted`}>
+        Memuat Phaeton...
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <div className={`${theme} app-shell h-screen grid place-items-center p-4 antialiased`}>
+        <form onSubmit={handleAppLogin} className="surface-card border rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-sm">
+          <div className="space-y-1">
+            <div className="font-semibold text-lg">Phaeton</div>
+            <div className="text-xs text-muted">Masuk untuk mengakses orchestrator & Hermes VPS</div>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted">Username</label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={loginUser}
+              onChange={(e) => setLoginUser(e.target.value)}
+              className="w-full surface-panel border rounded-xl px-3 py-2 text-sm outline-none"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted">Password</label>
+            <input
+              type="password"
+              required
+              value={loginPass}
+              onChange={(e) => setLoginPass(e.target.value)}
+              className="w-full surface-panel border rounded-xl px-3 py-2 text-sm outline-none"
+            />
+          </div>
+          {loginError && <div className="text-xs text-rose-500">{loginError}</div>}
+          <button
+            type="submit"
+            disabled={loggingIn}
+            className="w-full btn-primary rounded-xl py-2.5 text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
+          >
+            {loggingIn ? 'Masuk...' : 'Sign In'}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className={`${theme} app-shell flex flex-col md:flex-row h-screen overflow-hidden text-sm antialiased`}>
