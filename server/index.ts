@@ -8,6 +8,7 @@ import { HermesGatewayClient, type HermesConnectionConfig } from './hermesClient
 import { askMuse, DEFAULT_INTEGRATIONS, type IntegrationsConfig } from './museClient.js';
 import {
   getHubState,
+  logAgentActivity,
   postBoardMessage,
   pullContextHandoffs,
   readBoardMessages,
@@ -475,7 +476,15 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
       }
 
       if (toolName === 'hermes_ask') {
-        const reply = await hermes.sendPrompt(String(args.prompt || ''), args.profile ? String(args.profile) : undefined);
+        const promptText = String(args.prompt || '');
+        const profileName = args.profile ? String(args.profile) : 'default';
+        const reply = await hermes.sendPrompt(promptText, args.profile ? String(args.profile) : undefined);
+        logAgentActivity({
+          source: 'MCP Client',
+          profile: profileName,
+          prompt: promptText,
+          reply
+        });
         res.json({
           jsonrpc: '2.0',
           id,

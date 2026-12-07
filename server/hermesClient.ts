@@ -372,6 +372,9 @@ export class HermesGatewayClient {
 
   private async openGatewayWs(): Promise<WebSocket> {
     if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
+    if (this.config.authMode === 'password' && !this.cookieHeader) {
+      await this.authenticate();
+    }
     const wsBase = this.config.baseUrl.replace(/^http/i, 'ws');
     const headers = this.cookieHeader ? { Cookie: this.cookieHeader } : undefined;
 

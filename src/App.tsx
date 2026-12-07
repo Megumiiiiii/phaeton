@@ -182,6 +182,38 @@ export default function App() {
       const data = await res.json();
       setHubHandoffs(Array.isArray(data.handoffs) ? data.handoffs.slice(0, 5) : []);
       setHubBoard(Array.isArray(data.board) ? data.board.slice(0, 5) : []);
+      if (Array.isArray(data.activity) && data.activity.length > 0) {
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const additions: ChatMessage[] = [];
+          for (const act of data.activity) {
+            const pId = `${act.id}-p`;
+            const rId = `${act.id}-r`;
+            if (!existingIds.has(pId)) {
+              additions.push({
+                id: pId,
+                role: 'handoff',
+                from: act.source || 'MCP Client',
+                fromType: 'agy',
+                to: `Hermes (${act.profile})`,
+                toType: 'hermes',
+                summary: act.prompt,
+                approved: true
+              });
+            }
+            if (!existingIds.has(rId)) {
+              additions.push({
+                id: rId,
+                role: 'agent',
+                agent: `Hermes · ${act.profile}`,
+                type: 'hermes',
+                text: act.reply
+              });
+            }
+          }
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
     } catch {
       // ignore
     }
@@ -207,6 +239,12 @@ export default function App() {
         loadHub();
       });
   }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const id = setInterval(loadHub, 5000);
+    return () => clearInterval(id);
+  }, [authenticated]);
 
   async function handleAppLogin(e: React.FormEvent) {
     e.preventDefault();

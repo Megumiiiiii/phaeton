@@ -20,23 +20,34 @@ export interface BoardPost {
   createdAt: string;
 }
 
+export interface AgentActivity {
+  id: string;
+  source: string;
+  profile: string;
+  prompt: string;
+  reply: string;
+  createdAt: string;
+}
+
 interface HubData {
   handoffs: ContextHandoff[];
   board: BoardPost[];
+  activity: AgentActivity[];
 }
 
 const HUB_PATH = path.resolve(process.cwd(), '.phaeton-hub.json');
 
 function loadHub(): HubData {
-  if (!fs.existsSync(HUB_PATH)) return { handoffs: [], board: [] };
+  if (!fs.existsSync(HUB_PATH)) return { handoffs: [], board: [], activity: [] };
   try {
     const parsed = JSON.parse(fs.readFileSync(HUB_PATH, 'utf8')) as Partial<HubData>;
     return {
       handoffs: Array.isArray(parsed.handoffs) ? parsed.handoffs : [],
-      board: Array.isArray(parsed.board) ? parsed.board : []
+      board: Array.isArray(parsed.board) ? parsed.board : [],
+      activity: Array.isArray(parsed.activity) ? parsed.activity : []
     };
   } catch {
-    return { handoffs: [], board: [] };
+    return { handoffs: [], board: [], activity: [] };
   }
 }
 
@@ -103,4 +114,25 @@ export function readBoardMessages(target?: string, limit = 15): BoardPost[] {
     ? data.board.filter((b) => !b.to || b.to.toLowerCase().includes(needle) || b.to.toLowerCase() === 'all')
     : data.board;
   return matched.slice(0, Math.max(1, Math.min(limit, 50)));
+}
+
+export function logAgentActivity(input: {
+  source: string;
+  profile: string;
+  prompt: string;
+  reply: string;
+}): AgentActivity {
+  const data = loadHub();
+  const entry: AgentActivity = {
+    id: `act-${Date.now()}`,
+    source: input.source,
+    profile: input.profile,
+    prompt: input.prompt,
+    reply: input.reply,
+    createdAt: new Date().toISOString()
+  };
+  data.activity.push(entry);
+  data.activity = data.activity.slice(-60);
+  saveHub(data);
+  return entry;
 }
