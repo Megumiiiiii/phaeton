@@ -327,10 +327,22 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
 
       if (toolName === 'hermes_list_profiles') {
         const status = await hermes.getStatus();
+        const compact = {
+          connected: status.connected,
+          activeProfile: status.activeProfile,
+          agentName: status.agentName,
+          profiles: status.profiles.map((p) => ({
+            name: p.name,
+            agentName: p.agentName,
+            model: p.model,
+            isActive: p.isActive,
+            enabledSkills: p.enabledSkills
+          }))
+        };
         res.json({
           jsonrpc: '2.0',
           id,
-          result: { content: [{ type: 'text', text: JSON.stringify(status, null, 2) }] }
+          result: { content: [{ type: 'text', text: JSON.stringify(compact, null, 2) }] }
         });
         return;
       }
