@@ -43,6 +43,7 @@ function normalizeBaseUrl(raw: string): string {
 export class HermesGatewayClient {
   private config: HermesConnectionConfig | null = null;
   private cookieHeader = '';
+  private selectedProfile: string | null = null;
 
   setConfig(cfg: HermesConnectionConfig) {
     this.config = {
@@ -258,6 +259,7 @@ export class HermesGatewayClient {
       ]);
 
       const activeName =
+        this.selectedProfile ||
         (profilesData.active as string) ||
         (statusData.active_profile as string) ||
         'default';
@@ -346,11 +348,12 @@ export class HermesGatewayClient {
   }
 
   async switchProfile(name: string): Promise<HermesStatus> {
+    this.selectedProfile = name;
     await this.requestJson('/api/profile/switch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name })
-    });
+    }).catch(() => undefined);
     return this.getStatus();
   }
 
