@@ -427,7 +427,10 @@ export class HermesGatewayClient {
             jsonrpc: '2.0',
             id: createId,
             method: 'session.create',
-            params: targetProfile ? { profile: targetProfile } : {}
+            params: {
+              source: 'tui',
+              ...(targetProfile ? { profile: targetProfile } : {})
+            }
           })
         );
       });
