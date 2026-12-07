@@ -306,18 +306,6 @@ const MCP_TOOLS = [
     }
   },
   {
-    name: 'muse_ask',
-    description: 'Delegate a task or question to Muse.ai via the configured Phaeton Muse integration.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        prompt: { type: 'string', description: 'Task or question for Muse.ai' },
-        context: { type: 'string', description: 'Optional context from another agent' }
-      },
-      required: ['prompt']
-    }
-  },
-  {
     name: 'context_handoff_save',
     description: 'Save a Context Handoff packet so another agent (Gemini App, Muse.ai, Antigravity, or Hermes) can seamlessly continue the task.',
     inputSchema: {
@@ -438,20 +426,6 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
 
       if (toolName === 'hermes_ask') {
         const reply = await hermes.sendPrompt(String(args.prompt || ''), args.profile ? String(args.profile) : undefined);
-        res.json({
-          jsonrpc: '2.0',
-          id,
-          result: { content: [{ type: 'text', text: reply }] }
-        });
-        return;
-      }
-
-      if (toolName === 'muse_ask') {
-        const reply = await askMuse(
-          integrations.muse,
-          String(args.prompt || ''),
-          args.context ? String(args.context) : undefined
-        );
         res.json({
           jsonrpc: '2.0',
           id,
