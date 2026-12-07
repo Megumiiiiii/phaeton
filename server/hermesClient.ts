@@ -460,6 +460,7 @@ export class HermesGatewayClient {
                 params: {
                   session_id: sessionId,
                   text: prompt,
+                  input_id: crypto.randomUUID(),
                   ...(targetProfile ? { profile: targetProfile } : {})
                 }
               })
@@ -469,7 +470,29 @@ export class HermesGatewayClient {
 
           if (msg.id === submitId) {
             if (msg.error) {
+              const retryId = `${submitId}-retry`;
+              if (msg.error.code === 4001 && targetProfile) {
+                ws.send(
+                  JSON.stringify({
+                    jsonrpc: '2.0',
+                    id: retryId,
+                    method: 'prompt.submit',
+                    params: {
+                      session_id: sessionId,
+                      text: prompt
+                    }
+                  })
+                );
+                return;
+              }
               finish(new Error(`prompt.submit: ${JSON.stringify(msg.error)}`));
+            }
+            return;
+          }
+
+          if (msg.id === `${submitId}-retry`) {
+            if (msg.error) {
+              finish(new Error(`prompt.submit retry: ${JSON.stringify(msg.error)}`));
             }
             return;
           }
