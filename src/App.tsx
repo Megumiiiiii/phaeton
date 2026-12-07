@@ -109,6 +109,8 @@ export default function App() {
   const [mcpHasToken, setMcpHasToken] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [savingIntegrations, setSavingIntegrations] = useState(false);
+  const [hubHandoffs, setHubHandoffs] = useState<Array<{ id: string; from: string; to: string; title?: string; summary: string }>>([]);
+  const [hubBoard, setHubBoard] = useState<Array<{ id: string; from: string; to?: string; message: string }>>([]);
 
   // Connect form
   const [gatewayUrl, setGatewayUrl] = useState('');
@@ -173,6 +175,18 @@ export default function App() {
     }
   }
 
+  async function loadHub() {
+    try {
+      const res = await fetch('/api/hub');
+      if (!res.ok) return;
+      const data = await res.json();
+      setHubHandoffs(Array.isArray(data.handoffs) ? data.handoffs.slice(0, 5) : []);
+      setHubBoard(Array.isArray(data.board) ? data.board.slice(0, 5) : []);
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     fetch('/api/auth/me')
       .then((r) => r.json())
@@ -183,12 +197,14 @@ export default function App() {
         if (ok) {
           refreshStatus();
           loadIntegrations();
+          loadHub();
         }
       })
       .catch(() => {
         setAuthChecked(true);
         refreshStatus();
         loadIntegrations();
+        loadHub();
       });
   }, []);
 
@@ -756,6 +772,56 @@ export default function App() {
               Integrations & MCP
             </button>
           </div>
+        </div>
+
+        {/* Context Handoffs */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-muted uppercase tracking-wider">Context Handoffs</span>
+            <button onClick={loadHub} className="text-muted hover:opacity-80 transition" title="Refresh hub">
+              <RefreshCw className="w-3 h-3" />
+            </button>
+          </div>
+          {hubHandoffs.length === 0 ? (
+            <div className="surface-card border rounded-xl p-3 text-xs text-muted">
+              Belum ada handoff. Pakai <span className="font-mono">context_handoff_save</span> dari Gemini App / Muse.ai.
+            </div>
+          ) : (
+            <div className="space-y-1.5 text-xs">
+              {hubHandoffs.map((h) => (
+                <div key={h.id} className="surface-card border rounded-xl p-2.5 space-y-1">
+                  <div className="font-medium flex items-center gap-1 flex-wrap">
+                    <span>⇄</span>
+                    <span className="pill-muse px-1.5 py-0.5 rounded-md">{h.from}</span>
+                    <span className="text-muted">→</span>
+                    <span className="pill-agy px-1.5 py-0.5 rounded-md">{h.to}</span>
+                  </div>
+                  <div className="text-muted line-clamp-2">{h.summary}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Shared Board */}
+        <div>
+          <div className="text-xs font-medium text-muted uppercase tracking-wider mb-2">Shared Board</div>
+          {hubBoard.length === 0 ? (
+            <div className="surface-card border rounded-xl p-3 text-xs text-muted">
+              Belum ada pesan di board.
+            </div>
+          ) : (
+            <div className="space-y-1.5 text-xs">
+              {hubBoard.map((b) => (
+                <div key={b.id} className="surface-card border rounded-xl p-2.5 space-y-0.5">
+                  <div className="font-medium">
+                    {b.from} {b.to ? <span className="text-muted">→ {b.to}</span> : null}
+                  </div>
+                  <div className="text-muted line-clamp-2">{b.message}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
 

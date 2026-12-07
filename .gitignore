@@ -3,4 +3,5 @@ dist/
 .env
 .phaeton-config.json
 .phaeton-integrations.json
+.phaeton-hub.json
 *.log

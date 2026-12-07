@@ -6,6 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HermesGatewayClient, type HermesConnectionConfig } from './hermesClient.js';
 import { askMuse, DEFAULT_INTEGRATIONS, type IntegrationsConfig } from './museClient.js';
+import {
+  getHubState,
+  postBoardMessage,
+  pullContextHandoffs,
+  readBoardMessages,
+  saveContextHandoff
+} from './hubStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.resolve(process.cwd(), '.phaeton-config.json');
@@ -248,6 +255,28 @@ app.post('/api/muse/ask', async (req, res) => {
   }
 });
 
+app.get('/api/hub', (_req, res) => {
+  res.json(getHubState());
+});
+
+app.post('/api/hub/handoff', (req, res) => {
+  const { from, to, title, summary, notes } = req.body || {};
+  if (!from || !to || !summary) {
+    res.status(400).json({ error: 'from, to, dan summary wajib diisi.' });
+    return;
+  }
+  res.json(saveContextHandoff({ from: String(from), to: String(to), title, summary: String(summary), notes }));
+});
+
+app.post('/api/hub/board', (req, res) => {
+  const { from, to, message } = req.body || {};
+  if (!from || !message) {
+    res.status(400).json({ error: 'from dan message wajib diisi.' });
+    return;
+  }
+  res.json(postBoardMessage({ from: String(from), to, message: String(message) }));
+});
+
 // --- MCP Streamable HTTP Endpoint (for Muse.ai Connector & Antigravity) ---
 const MCP_TOOLS = [
   {
@@ -286,6 +315,56 @@ const MCP_TOOLS = [
         context: { type: 'string', description: 'Optional context from another agent' }
       },
       required: ['prompt']
+    }
+  },
+  {
+    name: 'context_handoff_save',
+    description: 'Save a Context Handoff packet so another agent (Gemini App, Muse.ai, Antigravity, or Hermes) can seamlessly continue the task.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Source agent name (e.g. Gemini App, Muse.ai, Hermes:Ineffa)' },
+        to: { type: 'string', description: 'Target agent name (e.g. Muse.ai, Antigravity, Hermes:Rin, or all)' },
+        title: { type: 'string', description: 'Short task title' },
+        summary: { type: 'string', description: 'Concise context summary & next steps' },
+        notes: { type: 'string', description: 'Optional extra details or file paths' }
+      },
+      required: ['from', 'to', 'summary']
+    }
+  },
+  {
+    name: 'context_handoff_pull',
+    description: 'Pull the latest Context Handoff packets addressed to this agent (or all recent handoffs).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', description: 'Optional target agent filter (e.g. Muse.ai, Gemini App, Antigravity)' },
+        limit: { type: 'number', description: 'Max number of handoffs to return (default 5)' }
+      }
+    }
+  },
+  {
+    name: 'board_post',
+    description: 'Post a message to the Phaeton Shared Board so other connected agents (Gemini App, Muse.ai, Antigravity, Hermes) can read it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Sender agent name' },
+        to: { type: 'string', description: 'Optional recipient agent name (or all)' },
+        message: { type: 'string', description: 'Message content' }
+      },
+      required: ['from', 'message']
+    }
+  },
+  {
+    name: 'board_read',
+    description: 'Read recent messages from the Phaeton Shared Board.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        for: { type: 'string', description: 'Optional recipient filter' },
+        limit: { type: 'number', description: 'Max messages to return (default 15)' }
+      }
     }
   }
 ];
@@ -377,6 +456,62 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
           jsonrpc: '2.0',
           id,
           result: { content: [{ type: 'text', text: reply }] }
+        });
+        return;
+      }
+
+      if (toolName === 'context_handoff_save') {
+        const saved = saveContextHandoff({
+          from: String(args.from || 'unknown'),
+          to: String(args.to || 'all'),
+          title: args.title ? String(args.title) : undefined,
+          summary: String(args.summary || ''),
+          notes: args.notes ? String(args.notes) : undefined
+        });
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(saved, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'context_handoff_pull') {
+        const items = pullContextHandoffs(
+          args.to ? String(args.to) : undefined,
+          typeof args.limit === 'number' ? args.limit : 5
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(items, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'board_post') {
+        const post = postBoardMessage({
+          from: String(args.from || 'unknown'),
+          to: args.to ? String(args.to) : undefined,
+          message: String(args.message || '')
+        });
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(post, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'board_read') {
+        const posts = readBoardMessages(
+          args.for ? String(args.for) : undefined,
+          typeof args.limit === 'number' ? args.limit : 15
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(posts, null, 2) }] }
         });
         return;
       }
