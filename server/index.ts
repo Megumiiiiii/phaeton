@@ -13,6 +13,7 @@ import {
   readBoardMessages,
   saveContextHandoff
 } from './hubStore.js';
+import { commentPr, createIssue, listPrs, listRepos } from './githubBridge.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.resolve(process.cwd(), '.phaeton-config.json');
@@ -354,6 +355,55 @@ const MCP_TOOLS = [
         limit: { type: 'number', description: 'Max messages to return (default 15)' }
       }
     }
+  },
+  {
+    name: 'github_list_repos',
+    description: 'List GitHub repositories accessible via gh CLI on the VPS.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Max repos to return (default 15)' }
+      }
+    }
+  },
+  {
+    name: 'github_list_prs',
+    description: 'List Pull Requests for a GitHub repository (owner/repo).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Repository in owner/repo format (e.g. Megumiiiiii/phaeton)' },
+        state: { type: 'string', description: 'open, closed, or all (default open)' },
+        limit: { type: 'number', description: 'Max PRs to return (default 15)' }
+      },
+      required: ['repo']
+    }
+  },
+  {
+    name: 'github_create_issue',
+    description: 'Create a GitHub issue in a repository (owner/repo).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Repository in owner/repo format' },
+        title: { type: 'string', description: 'Issue title' },
+        body: { type: 'string', description: 'Optional issue description / markdown body' }
+      },
+      required: ['repo', 'title']
+    }
+  },
+  {
+    name: 'github_pr_comment',
+    description: 'Post a comment on a GitHub Pull Request.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo: { type: 'string', description: 'Repository in owner/repo format' },
+        prNumber: { type: 'number', description: 'Pull Request number' },
+        body: { type: 'string', description: 'Comment text' }
+      },
+      required: ['repo', 'prNumber', 'body']
+    }
   }
 ];
 
@@ -486,6 +536,55 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
           jsonrpc: '2.0',
           id,
           result: { content: [{ type: 'text', text: JSON.stringify(posts, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'github_list_repos') {
+        const repos = await listRepos(typeof args.limit === 'number' ? args.limit : 15);
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(repos, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'github_list_prs') {
+        const state = args.state === 'closed' || args.state === 'all' ? args.state : 'open';
+        const prs = await listPrs(String(args.repo || ''), state, typeof args.limit === 'number' ? args.limit : 15);
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(prs, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'github_create_issue') {
+        const url = await createIssue(
+          String(args.repo || ''),
+          String(args.title || ''),
+          args.body ? String(args.body) : undefined
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: url }] }
+        });
+        return;
+      }
+
+      if (toolName === 'github_pr_comment') {
+        const out = await commentPr(
+          String(args.repo || ''),
+          Number(args.prNumber),
+          String(args.body || '')
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: out || 'Comment posted.' }] }
         });
         return;
       }

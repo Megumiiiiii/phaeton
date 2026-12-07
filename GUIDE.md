@@ -31,6 +31,10 @@ Phaeton exposes a **Streamable HTTP MCP** endpoint (JSON-RPC 2.0) with the follo
 | `context_handoff_pull` | Pull the latest Context Handoff packets for an agent. | `{ "to"?: "...", "limit"?: 5 }` |
 | `board_post` | Post a message to the Shared Board for other agents (Gemini App, Muse.ai, Antigravity, Hermes). | `{ "from": "...", "to"?: "...", "message": "..." }` |
 | `board_read` | Read recent messages from the Shared Board. | `{ "for"?: "...", "limit"?: 15 }` |
+| `github_list_repos` | List GitHub repositories via VPS `gh` CLI. | `{ "limit"?: 15 }` |
+| `github_list_prs` | List Pull Requests for a repo (`owner/repo`). | `{ "repo": "owner/repo", "state"?: "open", "limit"?: 15 }` |
+| `github_create_issue` | Create a GitHub issue in a repo. | `{ "repo": "owner/repo", "title": "...", "body"?: "..." }` |
+| `github_pr_comment` | Post a comment on a GitHub PR. | `{ "repo": "owner/repo", "prNumber": 1, "body": "..." }` |
 
 ---
 
