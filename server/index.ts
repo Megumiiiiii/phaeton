@@ -308,6 +308,30 @@ const MCP_TOOLS = [
     }
   },
   {
+    name: 'hermes_list_sessions',
+    description: 'List recent Hermes chat sessions (including Telegram, Discord, Icyteru) for a profile.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        profile: { type: 'string', description: 'Optional Hermes profile name (e.g. default, jinni, rin)' },
+        limit: { type: 'number', description: 'Max sessions to return (default 15, max 50)' }
+      }
+    }
+  },
+  {
+    name: 'hermes_read_session',
+    description: 'Read messages from a specific Hermes chat session by session_id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: { type: 'string', description: 'Session ID from hermes_list_sessions' },
+        profile: { type: 'string', description: 'Optional Hermes profile name' },
+        limit: { type: 'number', description: 'Max messages to return (default 30, max 100)' }
+      },
+      required: ['session_id']
+    }
+  },
+  {
     name: 'context_handoff_save',
     description: 'Save a Context Handoff packet so another agent (Gemini App, Muse.ai, Antigravity, or Hermes) can seamlessly continue the task.',
     inputSchema: {
@@ -489,6 +513,33 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
           jsonrpc: '2.0',
           id,
           result: { content: [{ type: 'text', text: reply }] }
+        });
+        return;
+      }
+
+      if (toolName === 'hermes_list_sessions') {
+        const sessions = await hermes.listSessions(
+          args.profile ? String(args.profile) : undefined,
+          typeof args.limit === 'number' ? args.limit : 15
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(sessions, null, 2) }] }
+        });
+        return;
+      }
+
+      if (toolName === 'hermes_read_session') {
+        const msgs = await hermes.readSession(
+          String(args.session_id || ''),
+          args.profile ? String(args.profile) : undefined,
+          typeof args.limit === 'number' ? args.limit : 30
+        );
+        res.json({
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(msgs, null, 2) }] }
         });
         return;
       }

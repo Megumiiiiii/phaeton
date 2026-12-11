@@ -397,6 +397,58 @@ export class HermesGatewayClient {
     return new WebSocket(`${wsBase}/api/ws`, ['hermes-gateway-v1'], { headers });
   }
 
+  async listSessions(profileName?: string, limit = 15): Promise<Array<Record<string, unknown>>> {
+    if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
+    if (this.config.authMode === 'password' && !this.cookieHeader) {
+      await this.authenticate();
+    }
+    const safeLimit = Math.min(Math.max(limit, 1), 50);
+    const prof = profileName ? `&profile=${encodeURIComponent(profileName)}` : '';
+    const data = await this.requestJson<unknown>(`/api/sessions?limit=${safeLimit}&order=recent${prof}`);
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown>)?.sessions)
+        ? ((data as Record<string, unknown>).sessions as Array<Record<string, unknown>>)
+        : [];
+    return list.slice(0, safeLimit).map((s) => ({
+      id: s.session_id || s.id,
+      title: s.title || s.name || '(untitled)',
+      source: s.source || s.platform || undefined,
+      preview: typeof s.preview === 'string' ? s.preview.slice(0, 160) : undefined,
+      messageCount: s.message_count ?? s.messages_count ?? undefined,
+      lastActive: s.last_active || s.updated_at || undefined
+    }));
+  }
+
+  async readSession(sessionId: string, profileName?: string, limit = 30): Promise<Array<Record<string, unknown>>> {
+    if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
+    if (this.config.authMode === 'password' && !this.cookieHeader) {
+      await this.authenticate();
+    }
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const prof = profileName ? `&profile=${encodeURIComponent(profileName)}` : '';
+    const data = await this.requestJson<unknown>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${safeLimit}&order=oldest${prof}`
+    );
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray((data as Record<string, unknown>)?.messages)
+        ? ((data as Record<string, unknown>).messages as Array<Record<string, unknown>>)
+        : [];
+    return list.slice(-safeLimit).map((m) => {
+      const rawContent = typeof m.content === 'string'
+        ? m.content
+        : typeof m.text === 'string'
+          ? m.text
+          : JSON.stringify(m.content ?? '');
+      return {
+        role: m.role || m.sender || 'unknown',
+        content: rawContent.length > 2000 ? `${rawContent.slice(0, 2000)}…` : rawContent,
+        timestamp: m.timestamp || m.created_at || undefined
+      };
+    });
+  }
+
   async sendPrompt(prompt: string, profileName?: string): Promise<string> {
     if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
     const targetProfile = profileName || this.selectedProfile || 'default';

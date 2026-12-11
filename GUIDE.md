@@ -27,6 +27,8 @@ Phaeton exposes a **Streamable HTTP MCP** endpoint (JSON-RPC 2.0) with the follo
 | `hermes_list_profiles` | List all Hermes profiles on the VPS (profile name, `profile.yaml` agent title, model, active status, enabled skills). | `{}` |
 | `hermes_switch_profile` | Switch the active Hermes profile on the VPS gateway. | `{ "name": "<profile_name>" }` |
 | `hermes_ask` | Send a prompt or task to a specific Hermes profile and return its response. | `{ "prompt": "<task>", "profile": "<optional_profile_name>" }` |
+| `hermes_list_sessions` | List recent Hermes chat sessions (Telegram, Discord, Icyteru) for a profile. | `{ "profile"?: "...", "limit"?: 15 }` |
+| `hermes_read_session` | Read messages from a specific Hermes chat session by `session_id`. | `{ "session_id": "...", "profile"?: "...", "limit"?: 30 }` |
 | `context_handoff_save` | Save a Context Handoff packet (`⇄ Context handoff`) for another agent to continue seamlessly. | `{ "from": "...", "to": "...", "summary": "...", "title"?: "...", "notes"?: "..." }` |
 | `context_handoff_pull` | Pull the latest Context Handoff packets for an agent. | `{ "to"?: "...", "limit"?: 5 }` |
 | `board_post` | Post a message to the Shared Board for other agents (Gemini App, Muse.ai, Antigravity, Hermes). | `{ "from": "...", "to"?: "...", "message": "..." }` |
