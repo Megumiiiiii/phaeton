@@ -449,7 +449,7 @@ export class HermesGatewayClient {
     });
   }
 
-  async sendPrompt(prompt: string, profileName?: string): Promise<string> {
+  async sendPrompt(prompt: string, profileName?: string, existingSessionId?: string): Promise<string> {
     if (!this.config) throw new Error('Hermes gateway belum dikonfigurasi.');
     const targetProfile = profileName || this.selectedProfile || 'default';
     const ws = await this.openGatewayWs();
@@ -457,7 +457,7 @@ export class HermesGatewayClient {
     return new Promise<string>((resolve, reject) => {
       let fullText = '';
       let settled = false;
-      const createId = `create-${Date.now()}`;
+      const openId = `open-${Date.now()}`;
       const submitId = `submit-${Date.now()}`;
       let sessionId = '';
 
@@ -475,31 +475,45 @@ export class HermesGatewayClient {
       }, 90_000);
 
       ws.on('open', () => {
-        ws.send(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id: createId,
-            method: 'session.create',
-            params: {
-              source: 'gui',
-              request_id: crypto.randomUUID(),
-              client: { name: 'phaeton', version: '0.1.0' },
-              ...(targetProfile ? { profile: targetProfile } : {})
-            }
-          })
-        );
+        if (existingSessionId && existingSessionId.trim()) {
+          ws.send(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: openId,
+              method: 'session.resume',
+              params: {
+                session_id: existingSessionId.trim(),
+                ...(targetProfile ? { profile: targetProfile } : {})
+              }
+            })
+          );
+        } else {
+          ws.send(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: openId,
+              method: 'session.create',
+              params: {
+                source: 'gui',
+                request_id: crypto.randomUUID(),
+                client: { name: 'phaeton', version: '0.1.0' },
+                ...(targetProfile ? { profile: targetProfile } : {})
+              }
+            })
+          );
+        }
       });
 
       ws.on('message', (raw) => {
         try {
           const msg = JSON.parse(raw.toString());
-          if (msg.id === createId) {
+          if (msg.id === openId) {
             if (msg.error) {
-              finish(new Error(`session.create: ${JSON.stringify(msg.error)}`));
+              finish(new Error(`${existingSessionId ? 'session.resume' : 'session.create'}: ${JSON.stringify(msg.error)}`));
               return;
             }
             const res = msg.result || {};
-            sessionId = String(res.session_id || res.live_session_id || res.id || '');
+            sessionId = String(res.session_id || res.live_session_id || res.id || existingSessionId || '');
             if (!sessionId) {
               finish(new Error('Hermes tidak mengembalikan session_id.'));
               return;

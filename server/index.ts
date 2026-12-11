@@ -297,12 +297,13 @@ const MCP_TOOLS = [
   },
   {
     name: 'hermes_ask',
-    description: 'Send a prompt or task to a specific Hermes Agent profile on the VPS gateway and return its response.',
+    description: 'Send a prompt or task to a specific Hermes Agent profile on the VPS gateway (optionally continuing an existing session_id) and return its response.',
     inputSchema: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'Instruction or task for Hermes' },
-        profile: { type: 'string', description: 'Optional Hermes profile name' }
+        profile: { type: 'string', description: 'Optional Hermes profile name' },
+        session_id: { type: 'string', description: 'Optional existing session_id to resume and continue' }
       },
       required: ['prompt']
     }
@@ -502,7 +503,12 @@ app.post(['/mcp', '/mcp/:token'], async (req, res) => {
       if (toolName === 'hermes_ask') {
         const promptText = String(args.prompt || '');
         const profileName = args.profile ? String(args.profile) : 'default';
-        const reply = await hermes.sendPrompt(promptText, args.profile ? String(args.profile) : undefined);
+        const existingSessionId = args.session_id ? String(args.session_id) : undefined;
+        const reply = await hermes.sendPrompt(
+          promptText,
+          args.profile ? String(args.profile) : undefined,
+          existingSessionId
+        );
         logAgentActivity({
           source: 'MCP Client',
           profile: profileName,
